@@ -1,0 +1,936 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<!-- Playables SDK -->
+<script>// Playables SDK v1.0.0
+// Game lifecycle bridge: rAF-based game-ready detection + event communication
+(function() {
+  'use strict';
+
+  // Idempotency: skip if already initialized (e.g., server-side injection
+  // followed by client-side inject-javascript via the Bloks webview component).
+  if (window.playablesSDK) return;
+
+  var HANDLER_NAME = 'playablesGameEventHandler';
+  var ANDROID_BRIDGE_NAME = '_MetaPlayablesBridge';
+  var RAF_FRAME_THRESHOLD = 3;
+
+  var gameReadySent = false;
+  var firstInteractionSent = false;
+  var errorSent = false;
+  var frameCount = 0;
+  var originalRAF = window.requestAnimationFrame;
+
+  // --- Transport Layer ---
+
+  function hasIOSBridge() {
+    return !!(window.webkit &&
+              window.webkit.messageHandlers &&
+              window.webkit.messageHandlers[HANDLER_NAME]);
+  }
+
+  function hasAndroidBridge() {
+    return !!(window[ANDROID_BRIDGE_NAME] &&
+              typeof window[ANDROID_BRIDGE_NAME].postEvent === 'function');
+  }
+
+  function isInIframe() {
+    return !!(window.parent && window.parent !== window);
+  }
+
+  function sendEvent(eventName, payload) {
+    var message = {
+      type: eventName,
+      payload: payload || {},
+      timestamp: Date.now()
+    };
+
+    if (hasIOSBridge()) {
+      try {
+        window.webkit.messageHandlers[HANDLER_NAME].postMessage(message);
+      } catch (e) { /* ignore */ }
+      return;
+    }
+
+    if (hasAndroidBridge()) {
+    try {
+      var p = payload || {};
+      p.__secureToken = window.__fbAndroidBridgeAuthToken || '';
+      p.timestamp = message.timestamp;
+      window[ANDROID_BRIDGE_NAME].postEvent(
+        eventName,
+        JSON.stringify(p)
+      );
+    } catch (e) { /* ignore */ }
+    return;
+  }
+
+    if (isInIframe()) {
+      try {
+        window.parent.postMessage(message, '*');
+      } catch (e) { /* ignore */ }
+      return;
+    }
+  }
+
+  // --- rAF Game-Ready Detection ---
+
+  function onFrame() {
+    if (gameReadySent) return;
+
+    frameCount++;
+    if (frameCount >= RAF_FRAME_THRESHOLD) {
+      gameReadySent = true;
+      sendEvent('game_ready', {
+        frame_count: frameCount,
+        detected_at: Date.now()
+      });
+      return;
+    }
+
+    originalRAF.call(window, onFrame);
+  }
+
+  if (originalRAF) {
+    window.requestAnimationFrame = function(callback) {
+      if (!gameReadySent) {
+        return originalRAF.call(window, function(timestamp) {
+          frameCount++;
+          if (frameCount >= RAF_FRAME_THRESHOLD && !gameReadySent) {
+            gameReadySent = true;
+            sendEvent('game_ready', {
+              frame_count: frameCount,
+              detected_at: Date.now()
+            });
+          }
+          callback(timestamp);
+        });
+      }
+      return originalRAF.call(window, callback);
+    };
+  }
+
+  // --- First User Interaction Detection ---
+
+  function setupFirstInteractionDetection() {
+    var events = ['touchstart', 'mousedown', 'keydown'];
+
+    function onFirstInteraction() {
+      if (firstInteractionSent) return;
+      firstInteractionSent = true;
+      sendEvent('user_interaction_start', null);
+
+      for (var i = 0; i < events.length; i++) {
+        document.removeEventListener(events[i], onFirstInteraction, true);
+      }
+    }
+
+    for (var i = 0; i < events.length; i++) {
+      document.addEventListener(events[i], onFirstInteraction, true);
+    }
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', setupFirstInteractionDetection);
+  } else {
+    setupFirstInteractionDetection();
+  }
+
+  // --- Auto Error Capture ---
+
+  window.addEventListener('error', function(event) {
+    if (errorSent) return;
+    errorSent = true;
+    sendEvent('error', {
+      message: event.message || 'Unknown error',
+      source: event.filename || '',
+      lineno: event.lineno || 0,
+      colno: event.colno || 0,
+      auto_captured: true
+    });
+  });
+
+  window.addEventListener('unhandledrejection', function(event) {
+    if (errorSent) return;
+    errorSent = true;
+    var reason = event.reason;
+    sendEvent('error', {
+      message: (reason instanceof Error) ? reason.message : String(reason),
+      type: 'unhandled_promise_rejection',
+      auto_captured: true
+    });
+  });
+
+  // --- Public API ---
+
+  window.playablesSDK = {
+    complete: function(score) {
+      sendEvent('game_ended', {
+        score: score,
+        completed: true
+      });
+    },
+
+    error: function(message) {
+      if (errorSent) return;
+      errorSent = true;
+      sendEvent('error', {
+        message: message || 'Unknown error',
+        auto_captured: false
+      });
+    },
+
+    sendEvent: function(eventName, payload) {
+      if (!eventName || typeof eventName !== 'string') return;
+      sendEvent(eventName, payload);
+    }
+  };
+
+  // Kick off rAF detection in case no game code calls rAF immediately
+  if (originalRAF) {
+    originalRAF.call(window, onFrame);
+  }
+})();</script>
+<script>window.Intl=window.Intl||{};Intl.t=function(s){return(Intl._locale&&Intl._locale[s])||s;};</script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Frio no Sertão 2150</title>
+<style>
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin:0; padding:0; height:100%; background:#000; overscroll-behavior:none; touch-action:manipulation; }
+body { font-family: system-ui, -apple-system, Segoe UI, Roboto, 'Courier New', monospace; color:#e0f7ff; image-rendering: pixelated; user-select:none; }
+:root{
+  --ice:#aee1f9; --frost:#e0f7ff; --sand:#c9b188; --cold:#0b1f33;
+}
+#game-container { max-width:480px; margin:0 auto; height:100dvh; display:flex; flex-direction:column; background:linear-gradient(#2a5a7e,#0d263a); position:relative; overflow:hidden; transition:background .8s; }
+body.night #game-container{ background:linear-gradient(#081828,#020a12); }
+body.night #world-wrap::before{ content:''; position:absolute; inset:0; background-image:radial-gradient(white 1px, transparent 1px), radial-gradient(#aee1ff 1px, transparent 1px); background-size:80px 80px, 120px 120px; opacity:.15; animation:twinkle 4s infinite; pointer-events:none; }
+@keyframes twinkle{ 0%,100%{opacity:.12} 50%{opacity:.22} }
+
+#topbar { display:flex; justify-content:space-between; background:#0b1f33; border-bottom:4px solid #04101c; padding:8px 4px; box-shadow:0 4px 0 #0008; z-index:10; gap:3px; }
+.res { flex:1; display:flex; align-items:center; justify-content:center; gap:3px; background:#132f4a; padding:6px 2px; border:2px solid #000; box-shadow:inset 0 -3px 0 #0005, 0 2px 0 #000a; font-weight:800; font-size:13px; }
+.res .icon { font-size:16px; filter:drop-shadow(0 1px 0 #000); }
+
+#world-wrap { flex:1; position:relative; overflow:hidden; }
+#daynight { position:absolute; top:8px; left:50%; transform:translateX(-50%); background:#000b; border:2px solid #000; padding:4px 12px; border-radius:20px; font-size:12px; z-index:20; display:flex; gap:6px; align-items:center; font-weight:700; backdrop-filter:blur(2px); }
+#ground { position:absolute; bottom:0; left:0; right:0; height:46%; background:#bfae8c; background-image: radial-gradient(#fff5 1px, transparent 1px), radial-gradient(#e8f7ffcc 1px, transparent 1.5px), linear-gradient(#ffffff18 2px, transparent 2px); background-size:22px 22px, 34px 34px, 100% 8px; border-top:4px solid #8a7a5f; box-shadow:0 -8px 0 #0a162288; }
+body.night #ground { background:#6e624e; filter:brightness(.75) contrast(1.15); }
+
+#world { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; }
+#heat { position:absolute; width:220px; height:220px; border-radius:50%; background:radial-gradient(circle, rgba(255,180,80,0.45) 0%, rgba(255,120,30,0.28) 32%, rgba(80,150,220,0.12) 58%, transparent 70%); filter:blur(7px); transition:all .6s cubic-bezier(.2,.8,.2,1); pointer-events:none; z-index:1; animation:pulse 3s infinite; }
+@keyframes pulse{ 0%,100%{transform:scale(1)} 50%{transform:scale(1.04)} }
+body.night #heat { filter:blur(9px) brightness(1.25); }
+
+#furnace { position:relative; width:84px; height:100px; z-index:5; cursor:pointer; filter:drop-shadow(0 6px 0 #0008); }
+#furnace .shadow { position:absolute; bottom:-8px; left:50%; transform:translateX(-50%); width:90px; height:18px; background:#0005; border-radius:50%; filter:blur(3px); }
+#furnace .base { position:absolute; bottom:0; left:50%; transform:translateX(-50%); width:76px; height:50px; background:#2b2f36; border:4px solid #0a0d10; box-shadow:inset 0 7px 0 #4a515c, inset 0 -7px 0 #1a1d22; }
+#furnace .mid { position:absolute; bottom:44px; left:50%; transform:translateX(-50%); width:58px; height:34px; background:#3a414c; border:4px solid #0a0d10; box-shadow:inset 0 4px 0 #5a6270; }
+#furnace .top { position:absolute; bottom:72px; left:50%; transform:translateX(-50%); width:42px; height:22px; background:#1e2229; border:4px solid #0a0d10; }
+#furnace .flame { position:absolute; bottom:50px; left:50%; transform:translateX(-50%); width:26px; height:34px; background:radial-gradient(ellipse at bottom, #fff7b0 0%, #ffcf40 25%, #ff7b00 55%, #ff3c00 75%, transparent 85%); border-radius:50% 50% 40% 40%; opacity:.95; animation:flicker .14s infinite alternate; filter:blur(.4px); transition:opacity .4s; }
+#furnace .flame::after{ content:''; position:absolute; bottom:-6px; left:50%; transform:translateX(-50%); width:36px; height:12px; background:radial-gradient(ellipse, #ffb347aa, transparent 70%); filter:blur(4px); }
+#furnace.off .flame { opacity:.18; animation:none; filter:grayscale(1) brightness(.35); }
+@keyframes flicker { 0%{ transform:translateX(-50%) scaleY(1) scaleX(1) rotate(-1deg);} 100%{ transform:translateX(-50%) scaleY(1.18) scaleX(.92) rotate(1deg);} }
+
+.slot { position:absolute; width:68px; height:68px; left:50%; top:50%; transform:translate(-50%,-50%) rotate(var(--r)) translateY(-122px) rotate(calc(-1*var(--r))); background:#13283f; border:3px solid #07141f; box-shadow:inset 0 -5px 0 #0008, 0 5px 0 #0007; display:flex; align-items:center; justify-content:center; flex-direction:column; color:#cfeaff; font-size:26px; cursor:pointer; transition:transform .08s, box-shadow .2s; z-index:3; border-radius:6px; }
+.slot:active{ transform:translate(-50%,-50%) rotate(var(--r)) translateY(-120px) rotate(calc(-1*var(--r))) scale(.94); }
+.slot.empty { background:#0d1d2d; color:#5a7a95; font-size:32px; }
+.slot.empty::after{ content:''; position:absolute; inset:4px; border:2px dashed #334c66; border-radius:4px; opacity:.5; }
+.slot.built { background:#1d3b5a; border-color:#0f2135; }
+.slot.warm { border-color:#ffd089; box-shadow:0 0 16px #ffb34790, inset 0 -5px 0 #0008, 0 5px 0 #0007; }
+.slot .lvl { font-size:10px; background:#000b; padding:1px 5px; border:1px solid #000; margin-top:2px; border-radius:3px; font-weight:700; }
+
+#info { display:grid; grid-template-columns:repeat(4,1fr); background:#0a1c2d; border-top:4px solid #000; border-bottom:4px solid #000; padding:6px 4px; font-size:11px; text-align:center; gap:4px; z-index:10; }
+#info>div { background:#132f4a; border:2px solid #000; padding:5px 2px; line-height:1.15; box-shadow:inset 0 -2px 0 #0005; }
+#info strong { display:block; font-size:15px; color:#ffe08c; text-shadow:0 1px 0 #000; }
+
+#extra { display:grid; grid-template-columns:repeat(4,1fr); background:#06111d; border-bottom:2px solid #000; gap:4px; padding:6px; z-index:10; }
+#extra button { background:linear-gradient(#132f4a,#0d2133); color:#dff6ff; border:2px solid #000; box-shadow:inset 0 -2px 0 #0006, 0 2px 0 #000a; font-weight:800; font-size:11px; padding:7px 2px; border-radius:5px; cursor:pointer; }
+#extra button:active{ transform:translateY(1px); }
+
+#actions { display:grid; grid-template-columns:1fr 1fr; gap:8px; padding:10px; background:#081625; border-top:4px solid #000; }
+#actions button { min-height:62px; background:linear-gradient(#1e466e, #153350); color:#dff6ff; border:3px solid #000; box-shadow:inset 0 -5px 0 #0006, 0 4px 0 #000c; font-weight:800; font-size:12px; padding:6px 4px; border-radius:6px; cursor:pointer; transition:transform .05s, filter .2s; touch-action:manipulation; line-height:1.15; }
+#actions button:active { transform:translateY(2px); box-shadow:inset 0 -2px 0 #0006, 0 2px 0 #000c; }
+#actions button:disabled { opacity:.45; filter:grayscale(.7); }
+#actions button b { display:block; font-size:18px; margin-bottom:2px; filter:drop-shadow(0 1px 0 #000); }
+
+.modal { position:fixed; inset:0; background:#000d; display:flex; align-items:center; justify-content:center; z-index:100; padding:18px; backdrop-filter:blur(3px); }
+.modal-box { background:#0f2438; border:4px solid #000; box-shadow:0 10px 0 #000b, inset 0 0 0 3px #1a3a5a; max-width:380px; width:100%; padding:16px; color:#e0f7ff; text-align:center; border-radius:8px; max-height:90vh; overflow:auto; }
+.modal-box h2, .modal-box h3 { margin:0 0 10px; color:#ffe08c; text-shadow:0 2px 0 #000; letter-spacing:.5px; }
+.modal-box p, .modal-box li { font-size:14px; line-height:1.4; color:#cfeaff; }
+.modal-box ul{ margin:10px 0; }
+.modal-box button { width:100%; margin-top:8px; padding:11px; background:linear-gradient(#1a5a8a,#0f3a5c); border:3px solid #000; color:#fff; font-weight:800; font-size:14px; box-shadow:inset 0 -4px 0 #0006, 0 4px 0 #000a; cursor:pointer; border-radius:6px; }
+.modal-box button:active{ transform:translateY(2px); }
+.modal-box button:disabled{ opacity:.5; filter:grayscale(.5); }
+.modal-box button small{ display:block; font-size:11px; opacity:.85; font-weight:500; margin-top:2px; }
+.hidden{ display:none !important; }
+
+#toast { position:fixed; bottom:118px; left:50%; transform:translateX(-50%) translateY(20px); background:#071a2b; border:3px solid #000; padding:9px 16px; opacity:0; transition:.28s; z-index:200; font-size:13px; font-weight:700; pointer-events:none; border-radius:6px; box-shadow:0 6px 0 #000a; max-width:90%; text-align:center; }
+#toast.show{ opacity:1; transform:translateX(-50%) translateY(0); }
+
+.cactus{ position:absolute; bottom:46%; width:14px; height:28px; background:#7a9e5c; border:2px solid #2d3f1f; box-shadow:inset 0 -4px 0 #5a7c44; border-radius:3px; opacity:.6; }
+.cactus::after{ content:''; position:absolute; top:-4px; left:-2px; right:-2px; height:8px; background:#e8f7ff; border-radius:2px; opacity:.85; }
+body.night .cactus{ filter:brightness(.7); }
+
+.hero-card { background:#0a1c2d; border:2px solid #000; margin:7px 0; padding:8px; text-align:left; display:flex; gap:8px; align-items:center; border-radius:6px; box-shadow:inset 0 -2px 0 #0005; }
+.hero-card .avatar { font-size:28px; width:40px; text-align:center; filter:drop-shadow(0 1px 0 #000); }
+.hero-card .info { flex:1; font-size:12px; line-height:1.25; }
+.hero-card .info b { color:#ffe08c; }
+.hero-card button { width:auto; padding:6px 8px; margin:0; font-size:11px; }
+
+.map-grid { display:grid; grid-template-columns:repeat(5,1fr); gap:6px; margin-top:10px; }
+.map-grid button { padding:12px 4px; background:linear-gradient(#1e466e,#153350); color:#dff6ff; border:2px solid #000; box-shadow:inset 0 -3px 0 #0006, 0 3px 0 #000a; font-weight:700; font-size:12px; border-radius:5px; }
+.map-grid button:disabled { opacity:.4; filter:grayscale(.6); }
+
+#battleLog { height:200px; overflow-y:auto; background:#06111d; border:2px solid #000; padding:6px; font-size:12px; text-align:left; line-height:1.3; border-radius:5px; }
+#battleLog div { margin-bottom:3px; }
+
+#chatBox { height:180px; overflow-y:auto; background:#06111d; border:2px solid #000; padding:6px; text-align:left; font-size:12px; margin-bottom:8px; border-radius:5px; }
+.chat-msg { margin-bottom:5px; }
+.chat-msg b { color:#8ecfff; }
+.chat-input { display:flex; gap:4px; }
+.chat-input input { flex:1; padding:8px; background:#0a1c2d; border:2px solid #000; color:#e0f7ff; border-radius:5px; font-size:13px; }
+.chat-input button { width:auto; margin:0; padding:8px 12px; }
+</style>
+</head>
+<body class="">
+<div id="game-container">
+  <header id="topbar">
+    <div class="res" title="Madeira"><span class="icon">🪵</span><span id="mMadeira">0</span></div>
+    <div class="res" title="Carvão"><span class="icon">🪨</span><span id="mCarvao">0</span></div>
+    <div class="res" title="Comida"><span class="icon">🌽</span><span id="mComida">0</span></div>
+    <div class="res" title="Metal"><span class="icon">🔩</span><span id="mMetal">0</span></div>
+    <div class="res" title="Fichas"><span class="icon">🎟️</span><span id="mFicha">0</span></div>
+  </header>
+
+  <div id="world-wrap">
+    <div id="daynight"><span id="cycle-icon">☀️</span> <span id="cycle-timer">30s</span></div>
+    <div id="ground"></div>
+    <div class="cactus" style="left:12%"></div>
+    <div class="cactus" style="left:84%; height:34px"></div>
+    <div class="cactus" style="left:22%; bottom:44%; transform:scale(.8)"></div>
+    <div id="houses" style="position:absolute; bottom:46%; left:0; right:0; height:80px; pointer-events:none; z-index:2;"></div>
+    <div id="world">
+      <div id="heat"></div>
+      <div id="furnace" title="Fornalha central - mantenha acesa">
+        <div class="shadow"></div>
+        <div class="base"></div>
+        <div class="mid"></div>
+        <div class="top"></div>
+        <div class="flame"></div>
+      </div>
+      <div class="slot empty" style="--r:-90deg" data-i="0">+</div>
+      <div class="slot empty" style="--r:-30deg" data-i="1">+</div>
+      <div class="slot empty" style="--r:30deg" data-i="2">+</div>
+      <div class="slot empty" style="--r:90deg" data-i="3">+</div>
+      <div class="slot empty" style="--r:150deg" data-i="4">+</div>
+      <div class="slot empty" style="--r:210deg" data-i="5">+</div>
+    </div>
+  </div>
+
+  <div id="info">
+    <div>FORNALHA<strong id="lvl">1</strong></div>
+    <div>RAIO<strong id="raio">110m</strong></div>
+    <div>TEMP<strong id="temp">18°C</strong></div>
+    <div>POVO<strong id="pop">10</strong></div>
+  </div>
+
+  <div id="extra">
+    <button id="btnHeroes">👑 Heróis</button>
+    <button id="btnExplore">🗺️ Explorar</button>
+    <button id="btnAlliance">🤝 Aliança</button>
+    <button id="btnEvent">❄️ Evento</button>
+  </div>
+
+  <div id="actions">
+    <button data-action="madeira" id="btnMadeira" title="Custa 1 comida"><b>🪵</b>Coletar Madeira</button>
+    <button data-action="carvao" id="btnCarvao" title="Custa 1 comida"><b>⛏️</b>Minerar Carvão</button>
+    <button data-action="alimentar" id="btnAlimentar" title="-20 carvão, +35 calor"><b>🔥</b>Alimentar</button>
+    <button data-action="upgrade" id="btnUpgrade" title="Melhorar fornalha"><b>⬆️</b>Up Fornalha</button>
+  </div>
+</div>
+
+<div id="tutorial" class="modal">
+  <div class="modal-box">
+    <h2>FRIO NO SERTÃO 2150</h2>
+    <p>O Nordeste congelou a -20°C. Sua vila sobrevive ao redor da última fornalha.</p>
+    <ul style="text-align:left; padding-left:18px;">
+      <li>☀️ Dia e 🌙 Noite trocam a cada <b>30s</b></li>
+      <li>À noite a fornalha consome <b>2x carvão</b></li>
+      <li>Construa nos 6 lotes: <b>Serraria, Cozinha, Abrigo</b> (até Nv3)</li>
+      <li>👑 Recrute heróis e 🗺️ explore a serra para ganhar 🎟️ Fichas</li>
+      <li>Cada exploração é batalha automática 3x3 por turnos</li>
+      <li>❄️ Evento Frente Fria Semanal traz recompensas</li>
+      <li>Mantenha &gt;0°C ou congela em 10s</li>
+    </ul>
+    <button id="btnStart">COMEÇAR A SOBREVIVER</button>
+  </div>
+</div>
+
+<div id="buildModal" class="modal hidden">
+  <div class="modal-box">
+    <h3>Construir no Lote</h3>
+    <button id="bSerraria" data-build="serraria">🪚 SERRARIA<br><small>30 Madeira, 10 Metal • +madeira/5s</small></button>
+    <button id="bCozinha" data-build="cozinha">🍲 COZINHA<br><small>40 Madeira, 20 Carvão • faz comida</small></button>
+    <button id="bAbrigo" data-build="abrigo">🏠 ABRIGO<br><small>50 Madeira, 15 Metal • +povo e aquece</small></button>
+    <button id="btnCloseBuild" style="background:#2a3442; margin-top:14px;">Fechar</button>
+  </div>
+</div>
+
+<div id="gameover" class="modal hidden">
+  <div class="modal-box">
+    <h2 style="color:#8ecfff">VILA CONGELADA</h2>
+    <p>A fornalha apagou. O sertão gelado levou todos.</p>
+    <p>Você resistiu por <b><span id="goDays">1</span> ciclos</b>.</p>
+    <button id="btnRestart">TENTAR NOVAMENTE</button>
+  </div>
+</div>
+
+<div id="heroesModal" class="modal hidden">
+  <div class="modal-box">
+    <h3>👑 Heróis do Sertão Gelado</h3>
+    <p style="font-size:12px">Fichas: <b id="heroFichas">0</b> 🎟️ • Time usa os 3 primeiros</p>
+    <div id="heroesList" style="max-height:300px; overflow:auto"></div>
+    <button id="btnCloseHeroes" style="background:#2a3442; margin-top:10px;">Fechar</button>
+  </div>
+</div>
+
+<div id="exploreModal" class="modal hidden">
+  <div class="modal-box">
+    <h3>🗺️ Exploração - Serra Congelada</h3>
+    <div id="mapView">
+      <p style="font-size:12px">Vença para desbloquear. Recompensa: recursos + fichas</p>
+      <div class="map-grid" id="mapGrid"></div>
+    </div>
+    <div id="battleView" class="hidden">
+      <h4 id="battleTitle" style="margin:0 0 6px"></h4>
+      <div id="battleLog"></div>
+    </div>
+    <button id="btnCloseExplore" style="background:#2a3442; margin-top:10px;">Fechar</button>
+  </div>
+</div>
+
+<div id="allianceModal" class="modal hidden">
+  <div class="modal-box">
+    <h3>🤝 Aliança Cangaço do Gelo</h3>
+    <div id="chatBox"></div>
+    <div class="chat-input">
+      <input id="chatInput" placeholder="Mensagem..." maxlength="60">
+      <button id="btnSendChat">Enviar</button>
+    </div>
+    <button id="btnCloseAlliance" style="background:#2a3442; margin-top:8px;">Fechar</button>
+  </div>
+</div>
+
+<div id="eventModal" class="modal hidden">
+  <div class="modal-box">
+    <h3>❄️ Frente Fria Semanal</h3>
+    <p style="font-size:13px">O grande frio chega em:</p>
+    <div id="eventTimer" style="font-size:28px; font-weight:800; color:#8ecfff; margin:10px 0;">7d 00:00:00</div>
+    <p style="font-size:12px">Sobreviva 60s com consumo 3x e ganhe:<br><b>50🎟️ 200🪵 100🪨 50🔩</b></p>
+    <button id="btnCloseEvent" style="background:#2a3442;">Fechar</button>
+  </div>
+</div>
+
+<div id="upgradeModal" class="modal hidden">
+  <div class="modal-box">
+    <h3 id="upgTitle">Melhorar</h3>
+    <div id="upgInfo" style="text-align:left; font-size:13px; margin:10px 0;"></div>
+    <button id="btnDoUpgrade">UPGRADE</button>
+    <button id="btnCloseUpgrade" style="background:#2a3442;">Fechar</button>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+(() => {
+  const $ = s => document.querySelector(s);
+  const $$ = s => document.querySelectorAll(s);
+
+  const trees = {
+    serraria:[
+      {lvl:1, desc:'Produz +3 🪵 a cada 5s'},
+      {lvl:2, cost:{m:25,mt:8}, desc:'Produz +5 🪵 a cada 5s'},
+      {lvl:3, cost:{m:45,mt:15}, desc:'Produz +8 🪵 a cada 5s e -10% consumo carvão'}
+    ],
+    cozinha:[
+      {lvl:1, desc:'Converte 2🪵 em 7🌽 a cada 8s'},
+      {lvl:2, cost:{m:28,c:14}, desc:'Converte 2🪵 em 10🌽'},
+      {lvl:3, cost:{m:50,c:25,mt:10}, desc:'Converte 2🪵 em 14🌽 + chance de 1🔩'}
+    ],
+    abrigo:[
+      {lvl:1, desc:'+6 pessoas, -9% consumo'},
+      {lvl:2, cost:{m:30,mt:10}, desc:'+12 pessoas, -15% consumo'},
+      {lvl:3, cost:{m:55,mt:20}, desc:'+18 pessoas, -22% consumo, +aquece'}
+    ]
+  };
+
+  const state = {
+    res: { madeira:55, carvao:65, comida:35, metal:25, ficha:12 },
+    furnace:{ lvl:1, heat:85, max:100, radius:110 },
+    day:true, timeLeft:30, dayCount:1,
+    temp:18, pop:10,
+    buildings:Array(6).fill(null),
+    freezing:0,
+    running:false,
+    currentSlot:null,
+    heroes:[
+      {id:'lampiao', name:'Lampião Frio', atk:18, def:12, skill:'Rajada Glacial', cost:0, owned:true, icon:'🧊'},
+      {id:'maria', name:'Maria Bonita Gelo', atk:15, def:14, skill:'Laço de Gelo', cost:0, owned:true, icon:'❄️'},
+      {id:'ze', name:'Zé da Cisterna', atk:12, def:18, skill:'Poço Quente', cost:0, owned:true, icon:'💧'},
+      {id:'aurora', name:'Cangaceira Aurora', atk:20, def:10, skill:'Aurora Cortante', cost:15, owned:false, icon:'🌌'},
+      {id:'velho', name:'Velho do Biogás', atk:14, def:16, skill:'Gás do Sertão', cost:12, owned:false, icon:'♨️'}
+    ],
+    exploreStage:1,
+    allianceMsgs:[
+      {user:'Maria', text:'noite chegando, bora alimentar!'},
+      {user:'Zé', text:'preciso de metal pro abrigo Nv2'},
+      {user:'Chefe', text:'evento em 7 dias, guardem fichas'}
+    ],
+    eventEnd: Date.now() + 7*24*3600*1000
+  };
+
+  const els = {
+    madeira:$('#mMadeira'), carvao:$('#mCarvao'), comida:$('#mComida'), metal:$('#mMetal'), ficha:$('#mFicha'),
+    lvl:$('#lvl'), raio:$('#raio'), temp:$('#temp'), pop:$('#pop'),
+    heat:$('#heat'), furnace:$('#furnace'), time:$('#cycle-timer'), icon:$('#cycle-icon'),
+    slots:[...document.querySelectorAll('.slot')]
+  };
+
+  function toast(msg){
+    const t=$('#toast'); t.textContent=msg; t.classList.add('show');
+    clearTimeout(toast._t); toast._t=setTimeout(()=>t.classList.remove('show'),2100);
+  }
+
+  function updateUI(){
+    els.madeira.textContent = Math.floor(state.res.madeira);
+    els.carvao.textContent = Math.floor(state.res.carvao);
+    els.comida.textContent = Math.floor(state.res.comida);
+    els.metal.textContent = Math.floor(state.res.metal);
+    els.ficha.textContent = Math.floor(state.res.ficha);
+    els.lvl.textContent = state.furnace.lvl;
+    els.raio.textContent = state.furnace.radius+'m';
+    els.temp.textContent = state.temp+'°C';
+    els.temp.style.color = state.temp<0 ? '#6ecbff' : state.temp>15 ? '#ffb86e' : '#e0f7ff';
+    els.pop.textContent = state.pop;
+    els.time.textContent = state.timeLeft+'s';
+    els.icon.textContent = state.day ? '☀️' : '🌙';
+    
+    // Atualiza relógio
+    const clock = $('#gameClock');
+    if(clock){
+      const h = String(state.gameHour).padStart(2,'0');
+      const m = String(state.gameMinute).padStart(2,'0');
+      clock.textContent = `Dia ${state.dayCount} - ${h}:${m}`;
+    }
+
+    const ratio = state.furnace.heat / state.furnace.max;
+    const size = state.furnace.radius*2 * (0.45 + ratio*0.55);
+    els.heat.style.width = size+'px';
+    els.heat.style.height = size+'px';
+    els.heat.style.opacity = 0.25 + ratio*0.65;
+    els.furnace.classList.toggle('off', state.furnace.heat < 5);
+
+    const warmRadius = state.furnace.radius * Math.max(0.3, ratio);
+    els.slots.forEach((slot,i)=>{
+      const b = state.buildings[i];
+      slot.classList.toggle('empty', !b);
+      slot.classList.toggle('built', !!b);
+      slot.classList.toggle('warm', warmRadius > 115 && ratio>0.2);
+      if(b){
+        const icons = { serraria:'🪚', cozinha:'🍲', abrigo:'🏠' };
+        slot.innerHTML = `<div>${icons[b.type]}</div><span class="lvl">Nv${b.lvl}</span>`;
+        slot.title = `${b.type.toUpperCase()} Nv${b.lvl}`;
+      } else {
+        slot.innerHTML = '+';
+        slot.title = 'Lote vazio';
+      }
+    });
+
+    $('#btnAlimentar').disabled = state.res.carvao < 20;
+    const up = { m:100*state.furnace.lvl, mt:50*state.furnace.lvl, c:40*state.furnace.lvl };
+    $('#btnUpgrade').disabled = state.res.madeira < up.m || state.res.metal < up.mt || state.res.carvao < up.c;
+    $('#btnUpgrade').title = `Custo: ${up.m}🪵 ${up.mt}🔩 ${up.c}🪨`;
+  }
+
+  function tick(){
+    if(!state.running) return;
+    if(state.paused) return;
+    state.timeLeft--;
+    if(state.timeLeft<=0) toggleDay();
+
+    // Avança relógio do jogo - cada segundo real = 10 minutos no jogo
+    state.gameMinute += 10;
+    if(state.gameMinute >= 60){ state.gameMinute = 0; state.gameHour++; }
+    if(state.gameHour >= 24){ state.gameHour = 0; }
+
+    let abrigoLevels = 0;
+    let serrariaL3 = false;
+    state.buildings.forEach(b=>{ if(!b) return; if(b.type==='abrigo') abrigoLevels+=b.lvl; if(b.type==='serraria' && b.lvl===3) serrariaL3=true; });
+
+    const baseConsume = 0.55 * state.furnace.lvl * (state.day?1:2);
+    const reduction = Math.min(0.5, abrigoLevels * 0.09);
+    let consume = baseConsume * (1 - reduction);
+    if(serrariaL3) consume *= 0.9;
+    
+    if(state.res.carvao > 0 && state.furnace.heat > 0){
+      state.res.carvao = Math.max(0, state.res.carvao - consume);
+    }
+    state.furnace.heat -= state.day ? 0.9 : 1.7;
+    if(state.res.carvao <= 0.1 && state.furnace.heat > 0) state.furnace.heat -= 1.8;
+    state.furnace.heat = Math.max(0, Math.min(state.furnace.max, state.furnace.heat));
+
+    const ratio = state.furnace.heat / state.furnace.max;
+    let baseTemp = -12 + ratio*37;
+    if(!state.day) baseTemp -= 7;
+    baseTemp += abrigoLevels*2.5;
+    if(state.res.comida <= 0) baseTemp -= 5;
+    state.temp = Math.round(baseTemp);
+    state.pop = 10 + abrigoLevels*6;
+
+    state.buildings.forEach(b=>{
+      if(!b) return;
+      b.cd = (b.cd||0) - 1;
+      if(b.cd <= 0){
+        if(b.type==='serraria'){ 
+          const gain = b.lvl===1?3:b.lvl===2?5:8;
+          state.res.madeira += gain; b.cd = 5; 
+        }
+        else if(b.type==='cozinha'){
+          if(state.res.madeira >= 2){ 
+            state.res.madeira -= 2; 
+            const food = b.lvl===1?7:b.lvl===2?10:14;
+            state.res.comida += food;
+            if(b.lvl===3 && Math.random()<0.3) state.res.metal += 1;
+            b.cd = 8; 
+          }
+          else { b.cd = 3; }
+        } else { b.cd = 10; }
+      }
+    });
+
+    if(state.timeLeft === 15){
+      const eat = Math.ceil(state.pop/4);
+      if(eat>0){
+        state.res.comida = Math.max(0, state.res.comida - eat);
+      }
+    }
+
+    if(state.temp < 0 && state.furnace.heat < 12 && state.res.carvao < 5){
+      state.freezing++;
+      if(state.freezing === 4) toast('⚠️ HIPOTERMIA! Alimente a fornalha!');
+      if(state.freezing === 7) toast('⚠️ CONGELANDO! +carvão AGORA!');
+    } else {
+      state.freezing = Math.max(0, state.freezing-1);
+    }
+    if(state.freezing >= 10) gameOver();
+
+    updateUI();
+  }
+
+  function toggleDay(){
+    state.day = !state.day;
+    state.timeLeft = state.day ? 90 : 60;
+    if(state.day) state.dayCount++;
+    document.body.classList.toggle('night', !state.day);
+    toast(state.day ? '☀️ Amanheceu no sertão' : '🌙 Noite gelada - consumo dobrado');
+    if(!state.day && state.res.carvao < 30) toast('Estoque carvão para a noite!');
+    // Reseta relógio
+    state.gameHour = state.day ? 6 : 18;
+    state.gameMinute = 0;
+  }
+
+  function doAction(type){
+    switch(type){
+      case 'madeira':
+        if(state.res.comida < 1){ toast('Sem comida para trabalhar'); return; }
+        state.res.comida--; state.res.madeira += 10;
+        toast('+10 Madeira');
+        break;
+      case 'carvao':
+        if(state.res.comida < 1){ toast('Sem comida para trabalhar'); return; }
+        state.res.comida--; state.res.carvao += 6;
+        toast('+6 Carvão');
+        break;
+      case 'alimentar':
+        if(state.res.carvao >= 20){
+          state.res.carvao -= 20;
+          state.furnace.heat = Math.min(state.furnace.max, state.furnace.heat + 38);
+          toast('Fornalha rugindo!');
+          navigator.vibrate && navigator.vibrate(20);
+        }
+        break;
+      case 'upgrade':
+        const c = { m:100*state.furnace.lvl, mt:50*state.furnace.lvl, ca:40*state.furnace.lvl };
+        if(state.res.madeira>=c.m && state.res.metal>=c.mt && state.res.carvao>=c.ca){
+          state.res.madeira-=c.m; state.res.metal-=c.mt; state.res.carvao-=c.ca;
+          state.furnace.lvl++; state.furnace.max+=45; state.furnace.radius+=32; state.furnace.heat=state.furnace.max;
+          toast('Fornalha Nv.'+state.furnace.lvl+'!');
+        } else { toast('Recursos insuficientes'); }
+        break;
+    }
+    updateUI();
+  }
+
+  function openBuild(i){
+    state.currentSlot = i;
+    $('#buildModal').classList.remove('hidden');
+    updateBuildButtons();
+  }
+  function closeBuild(){ $('#buildModal').classList.add('hidden'); }
+  function updateBuildButtons(){
+    $('#bSerraria').disabled = state.res.madeira<30 || state.res.metal<10;
+    $('#bCozinha').disabled = state.res.madeira<40 || state.res.carvao<20;
+    $('#bAbrigo').disabled = state.res.madeira<50 || state.res.metal<15;
+  }
+  function build(type){
+    const i = state.currentSlot;
+    const costs = { serraria:{m:30,mt:10}, cozinha:{m:40,c:20}, abrigo:{m:50,mt:15} };
+    const c = costs[type];
+    if(state.res.madeira < (c.m||0) || state.res.metal < (c.mt||0) || state.res.carvao < (c.c||0)) return;
+    state.res.madeira -= c.m||0; state.res.metal -= c.mt||0; state.res.carvao -= c.c||0;
+    state.buildings[i] = { type, lvl:1, cd:3 };
+    closeBuild();
+    toast(type.charAt(0).toUpperCase()+type.slice(1)+' construída');
+    updateUI();
+  }
+  function slotClick(i){
+    const b = state.buildings[i];
+    if(!b){ openBuild(i); return; }
+    openUpgrade(i);
+  }
+
+  function openUpgrade(i){
+    state.currentSlot = i;
+    const b = state.buildings[i];
+    const tree = trees[b.type];
+    $('#upgTitle').textContent = b.type.toUpperCase() + ' NÍVEL ' + b.lvl;
+    let html = `<div><b>Atual:</b> ${tree[b.lvl-1].desc}</div>`;
+    if(b.lvl < 3){
+      const nxt = tree[b.lvl];
+      html += `<hr><div><b>Próximo Nv${nxt.lvl}:</b> ${nxt.desc}<br><b>Custo:</b> `;
+      if(nxt.cost.m) html+=`${nxt.cost.m}🪵 `;
+      if(nxt.cost.c) html+=`${nxt.cost.c}🪨 `;
+      if(nxt.cost.mt) html+=`${nxt.cost.mt}🔩 `;
+      html+='</div>';
+      $('#btnDoUpgrade').disabled = false;
+      $('#btnDoUpgrade').onclick = doBuildingUpgrade;
+    } else {
+      html += `<hr><div style="color:#7aff9a">NÍVEL MÁXIMO</div>`;
+      $('#btnDoUpgrade').disabled = true;
+    }
+    $('#upgInfo').innerHTML = html;
+    $('#upgradeModal').classList.remove('hidden');
+  }
+  function doBuildingUpgrade(){
+    const b = state.buildings[state.currentSlot];
+    const nxt = trees[b.type][b.lvl];
+    if(state.res.madeira < (nxt.cost.m||0) || state.res.metal < (nxt.cost.mt||0) || state.res.carvao < (nxt.cost.c||0)){
+      toast('Recursos insuficientes'); return;
+    }
+    state.res.madeira -= nxt.cost.m||0;
+    state.res.metal -= nxt.cost.mt||0;
+    state.res.carvao -= nxt.cost.c||0;
+    b.lvl++;
+    toast(`${b.type} Nv${b.lvl}!`);
+    $('#upgradeModal').classList.add('hidden');
+    updateUI();
+  }
+
+  function openHeroes(){
+    $('#heroesModal').classList.remove('hidden');
+    renderHeroes();
+  }
+  function renderHeroes(){
+    $('#heroFichas').textContent = Math.floor(state.res.ficha);
+    const list = $('#heroesList');
+    list.innerHTML = '';
+    state.heroes.forEach(h=>{
+      const div = document.createElement('div');
+      div.className = 'hero-card';
+      div.innerHTML = `<div class="avatar">${h.icon}</div>
+        <div class="info"><b>${h.name}</b><br>ATK ${h.atk} • DEF ${h.def}<br><small>Skill: ${h.skill}</small></div>
+        <div>${h.owned?'<span style="color:#7aff9a;font-weight:700">ATIVO</span>':`<button data-id="${h.id}">${h.cost}🎟️</button>`}</div>`;
+      list.appendChild(div);
+    });
+    list.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>recruitHero(b.dataset.id)));
+  }
+  function recruitHero(id){
+    const h = state.heroes.find(x=>x.id===id);
+    if(!h || h.owned) return;
+    if(state.res.ficha < h.cost){ toast('Fichas insuficientes'); return; }
+    state.res.ficha -= h.cost;
+    h.owned = true;
+    toast(`${h.name} recrutado!`);
+    renderHeroes();
+    updateUI();
+  }
+
+  function openExplore(){
+    $('#exploreModal').classList.remove('hidden');
+    $('#mapView').classList.remove('hidden');
+    $('#battleView').classList.add('hidden');
+    renderMap();
+  }
+  function renderMap(){
+    const grid = $('#mapGrid');
+    grid.innerHTML = '';
+    for(let i=1;i<=10;i++){
+      const btn = document.createElement('button');
+      btn.textContent = i <= state.exploreStage ? `Fase ${i}` : '🔒';
+      btn.disabled = i > state.exploreStage;
+      btn.onclick = ()=>{
+        $('#battleTitle').textContent = `Fase ${i} - ${['Vila Congelada','Cânion Gélido','Serra Branca','Poço Fundo','Chapada','Vale Sombrio','Gruta','Pico Norte','Ruínas','Coração do Gelo'][i-1]}`;
+        $('#mapView').classList.add('hidden');
+        $('#battleView').classList.remove('hidden');
+        $('#battleLog').innerHTML = '';
+        startBattle(i);
+      };
+      grid.appendChild(btn);
+    }
+  }
+  function startBattle(stage){
+    const team = state.heroes.filter(h=>h.owned).slice(0,3);
+    if(team.length<3){ toast('Recrute 3 heróis'); $('#battleView').classList.add('hidden'); $('#mapView').classList.remove('hidden'); return; }
+    const heroes = team.map(h=>({...h, hp:50+h.def*2, max:50+h.def*2}));
+    const enemies = [];
+    const names = ['Congelado','Lobisgelo','Vento Cortante'];
+    for(let i=0;i<3;i++){
+      enemies.push({name:names[i]+' '+stage, hp:30+stage*8, atk:8+stage*2, def:5+stage});
+    }
+    const logEl = $('#battleLog');
+    function log(m){ const d=document.createElement('div'); d.textContent=m; logEl.appendChild(d); logEl.scrollTop=logEl.scrollHeight; }
+    log(`⚔️ Batalha inicia! ${heroes.map(h=>h.name).join(', ')}`);
+    let turn=0;
+    function step(){
+      if(heroes.every(h=>h.hp<=0) || enemies.every(e=>e.hp<=0) || turn>25){ return endBattle(); }
+      turn++;
+      heroes.forEach(h=>{
+        if(h.hp<=0) return;
+        const t = enemies.find(e=>e.hp>0);
+        if(!t) return;
+        const dmg = Math.max(1, h.atk - Math.floor(t.def/2) + Math.floor(Math.random()*4));
+        t.hp -= dmg;
+        log(`→ ${h.name} (${h.skill}): -${dmg} em ${t.name}`);
+      });
+      enemies.forEach(e=>{
+        if(e.hp<=0) return;
+        const alive = heroes.filter(h=>h.hp>0);
+        if(!alive.length) return;
+        const t = alive[Math.floor(Math.random()*alive.length)];
+        const dmg = Math.max(1, e.atk - Math.floor(t.def/3));
+        t.hp -= dmg;
+        log(`← ${e.name}: -${dmg} em ${t.name}`);
+      });
+      setTimeout(step, 450);
+    }
+    function endBattle(){
+      const win = enemies.every(e=>e.hp<=0);
+      if(win){
+        const fichaGain = stage*2;
+        const mad = 15+stage*5;
+        const car = 10+stage*3;
+        state.res.ficha += fichaGain;
+        state.res.madeira += mad;
+        state.res.carvao += car;
+        if(stage===state.exploreStage && state.exploreStage<10) state.exploreStage++;
+        log(`✅ VITÓRIA! +${fichaGain}🎟️ +${mad}🪵 +${car}🪨`);
+        toast('Exploração concluída!');
+      } else {
+        log('❌ Derrota... tente novamente');
+        toast('Time derrotado');
+      }
+      setTimeout(()=>{ $('#battleView').classList.add('hidden'); $('#mapView').classList.remove('hidden'); renderMap(); updateUI(); }, 1800);
+    }
+    step();
+  }
+
+  function openAlliance(){
+    $('#allianceModal').classList.remove('hidden');
+    renderChat();
+  }
+  function renderChat(){
+    const box = $('#chatBox');
+    box.innerHTML = '';
+    state.allianceMsgs.forEach(m=>{
+      const d = document.createElement('div');
+      d.className='chat-msg';
+      d.innerHTML = `<b>${m.user}:</b> ${m.text}`;
+      box.appendChild(d);
+    });
+    box.scrollTop = box.scrollHeight;
+  }
+  function sendChat(){
+    const i = $('#chatInput');
+    const txt = i.value.trim();
+    if(!txt) return;
+    state.allianceMsgs.push({user:'Você', text:txt});
+    i.value='';
+    renderChat();
+    setTimeout(()=>{ 
+      const reps = ['Boa!', 'Alimentem a fornalha!', 'Preciso de fichas', 'Vamos pro Nv3']; 
+      state.allianceMsgs.push({user:['Maria','Zé','Aurora'][Math.floor(Math.random()*3)], text:reps[Math.floor(Math.random()*reps.length)]}); 
+      renderChat(); 
+    }, 900);
+  }
+
+  function openEvent(){
+    $('#eventModal').classList.remove('hidden');
+    updateEvent();
+  }
+  function updateEvent(){
+    const diff = state.eventEnd - Date.now();
+    if(diff<=0){ $('#eventTimer').textContent='ATIVO!'; return; }
+    const d = Math.floor(diff/86400000);
+    const h = Math.floor(diff/3600000)%24;
+    const m = Math.floor(diff/60000)%60;
+    const s = Math.floor(diff/1000)%60;
+    $('#eventTimer').textContent = `${d}d ${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+  }
+
+  function startGame(){
+    $('#tutorial').classList.add('hidden');
+    state.running = true;
+    setInterval(tick, 1000);
+    setInterval(updateEvent, 1000);
+    updateUI();
+    toast('Boa sorte, chefe do sertão!');
+  }
+  function gameOver(){
+    state.running = false;
+    $('#goDays').textContent = state.dayCount;
+    $('#gameover').classList.remove('hidden');
+  }
+
+  document.addEventListener('DOMContentLoaded', ()=>{
+    $$('#actions button').forEach(b=>b.addEventListener('click',()=>doAction(b.dataset.action)));
+    els.slots.forEach((s,i)=>s.addEventListener('click',()=>slotClick(i)));
+    $('#btnStart').addEventListener('click', startGame);
+    $('#btnCloseBuild').addEventListener('click', closeBuild);
+    $$('[data-build]').forEach(b=>b.addEventListener('click',()=>build(b.dataset.build)));
+    $('#btnRestart').addEventListener('click', ()=>location.reload());
+    els.furnace.addEventListener('click', ()=>doAction('alimentar'));
+
+    $('#btnHeroes').addEventListener('click', openHeroes);
+    $('#btnExplore').addEventListener('click', openExplore);
+    $('#btnAlliance').addEventListener('click', openAlliance);
+    $('#btnEvent').addEventListener('click', openEvent);
+    $('#btnCloseHeroes').addEventListener('click', ()=>$('#heroesModal').classList.add('hidden'));
+    $('#btnCloseExplore').addEventListener('click', ()=>$('#exploreModal').classList.add('hidden'));
+    $('#btnCloseAlliance').addEventListener('click', ()=>$('#allianceModal').classList.add('hidden'));
+    $('#btnCloseEvent').addEventListener('click', ()=>$('#eventModal').classList.add('hidden'));
+    $('#btnCloseUpgrade').addEventListener('click', ()=>$('#upgradeModal').classList.add('hidden'));
+    $('#btnSendChat').addEventListener('click', sendChat);
+    $('#chatInput').addEventListener('keypress', e=>{ if(e.key==='Enter') sendChat(); });
+    $('#btnPause').addEventListener('click', ()=>{
+      state.paused = !state.paused;
+      $('#btnPause').innerHTML = state.paused ? '<b>▶️</b>Continuar' : '<b>⏸️</b>Pausa';
+      toast(state.paused ? '⏸️ Jogo pausado' : '▶️ Jogo retomado');
+    });
+
+    updateUI();
+  });
+})();
+</script>
+</body>
+</html>
